@@ -32,7 +32,7 @@ class EnricherTests(unittest.TestCase):
     def test_corrupt_cache_recovers(self):
         with tempfile.TemporaryDirectory() as tmp:
             llm = FakeLLM(); runner = Enricher(llm, Path(tmp)); runner.enrich(product())
-            next(Path(tmp).glob("*.json")).write_text("broken")
+            next(Path(tmp).glob("*.json")).write_text("broken", encoding="utf-8")
             runner.enrich(product()); self.assertEqual(llm.calls, 2)
 
     def test_profile_roundtrip_and_tamper_detection(self):
@@ -40,8 +40,8 @@ class EnricherTests(unittest.TestCase):
             path = Path(tmp) / "home.ozonprofile"
             export_profile(profile(), path)
             self.assertEqual(load_profile(path), profile())
-            value = json.loads(path.read_text()); value["profile"]["pricing"]["min_profit_cny"] = 0
-            path.write_text(json.dumps(value))
+            value = json.loads(path.read_text(encoding="utf-8")); value["profile"]["pricing"]["min_profit_cny"] = 0
+            path.write_text(json.dumps(value), encoding="utf-8")
             with self.assertRaises(ValueError): load_profile(path)
 
     def test_nested_secret_scrubbing(self):

@@ -24,7 +24,7 @@ class ImageTests(unittest.TestCase):
             Image.new("RGB", (100, 100), "red").save(path)
             self.assertIn("low_resolution", inspect_image(path))
             self.assertIn("main_border_not_white", inspect_image(path, "main"))
-            path.write_text("broken")
+            path.write_text("broken", encoding="utf-8")
             self.assertEqual(inspect_image(path), ["image_decode_failed"])
 
     def test_mock_suite_dimensions_and_cache(self):

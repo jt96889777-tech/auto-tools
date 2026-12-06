@@ -40,12 +40,12 @@ class VSCodeBuildTests(unittest.TestCase):
             real_execute(["git", "init", "--initial-branch=main"], cwd=origin)
             real_execute(["git", "config", "user.name", "Test"], cwd=origin)
             real_execute(["git", "config", "user.email", "test@example.invalid"], cwd=origin)
-            (origin / "README.md").write_text("remote placeholder")
+            (origin / "README.md").write_text("remote placeholder", encoding="utf-8")
             real_execute(["git", "add", "README.md"], cwd=origin)
             real_execute(["git", "commit", "-m", "Initial commit"], cwd=origin)
             workspace = root / "workspace"; workspace.mkdir()
-            (workspace / "README.md").write_text("local project documentation")
-            (workspace / "app").mkdir(); (workspace / "app/main.py").write_text("local code")
+            (workspace / "README.md").write_text("local project documentation", encoding="utf-8")
+            (workspace / "app").mkdir(); (workspace / "app/main.py").write_text("local code", encoding="utf-8")
             cfg = {"repository": "owner/repo", "branch": "main"}
             def command(args, **kwargs):
                 if args[0] == "fake-gh":
@@ -58,8 +58,8 @@ class VSCodeBuildTests(unittest.TestCase):
                 return real_execute(args, **kwargs)
             with patch.object(build, "ROOT", workspace), patch.object(build, "execute", side_effect=command), patch.object(build, "say"):
                 build.connect_repo("fake-gh", cfg)
-            self.assertEqual((workspace / "README.md").read_text(), "local project documentation")
-            self.assertEqual((workspace / "app/main.py").read_text(), "local code")
+            self.assertEqual((workspace / "README.md").read_text(encoding="utf-8"), "local project documentation")
+            self.assertEqual((workspace / "app/main.py").read_text(encoding="utf-8"), "local code")
             self.assertTrue((workspace / ".git").is_dir())
             self.assertIn("README.md", real_execute(["git", "diff", "--name-only"], cwd=workspace).stdout)
 
@@ -114,13 +114,13 @@ class VSCodeBuildTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, 0, "", "")
         with tempfile.TemporaryDirectory() as tmp, patch.object(build, "ROOT", Path(tmp)), patch.object(build, "execute", side_effect=command), patch.object(build, "say"):
             target = build.download("gh", cfg, state)
-            receipt = json.loads((target.parent / "build-info.json").read_text())
+            receipt = json.loads((target.parent / "build-info.json").read_text(encoding="utf-8"))
             self.assertEqual(receipt["commit"], "abc")
             self.assertEqual(receipt["sha256"], hashlib.sha256(data).hexdigest())
 
     def test_installer_rejects_non_pe(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "broken.exe"; path.write_text("download failed")
+            path = Path(tmp) / "broken.exe"; path.write_text("download failed", encoding="utf-8")
             with self.assertRaises(build.BuildError): build.validate_exe(path)
 
     def test_cli_bootstrap_checks_checksum_before_installing(self):
@@ -139,7 +139,7 @@ class VSCodeBuildTests(unittest.TestCase):
                 self.assertEqual(installed.read_bytes(), b"tool")
 
     def test_vscode_tasks_use_process_arguments_and_current_workspace(self):
-        value = json.loads((build.ROOT / ".vscode/tasks.json").read_text())
+        value = json.loads((build.ROOT / ".vscode/tasks.json").read_text(encoding="utf-8"))
         for task in value["tasks"]:
             self.assertEqual(task["type"], "process")
             self.assertEqual(task["options"]["cwd"], "${workspaceFolder}")

@@ -31,7 +31,7 @@ class DispatchTests(unittest.TestCase):
             state = {"repository": "owner/repo", "commit": "abc", "request_id": "same-request"}
             with patch.object(build, "execute", side_effect=[result(1, stderr="HTTP 404: workflow not found"), result()]):
                 build.dispatch_workflow("gh", CFG, state)
-            saved = json.loads((Path(tmp) / ".local-data/windows-build.json").read_text())
+            saved = json.loads((Path(tmp) / ".local-data/windows-build.json").read_text(encoding="utf-8"))
             self.assertEqual(saved["status"], "dispatched")
             self.assertEqual(saved["request_id"], "same-request")
 

@@ -20,13 +20,13 @@ class BuildNetworkTests(unittest.TestCase):
 
     def test_project_proxy_reaches_child_process_environment(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(build, "ROOT", Path(tmp)), patch.dict(os.environ, {}, clear=True), patch.object(build.urllib.request, "install_opener"):
-            path = Path(tmp) / ".local-data/build-network.json"; path.parent.mkdir(); path.write_text(json.dumps({"proxy": "127.0.0.1:17891"}))
+            path = Path(tmp) / ".local-data/build-network.json"; path.parent.mkdir(); path.write_text(json.dumps({"proxy": "127.0.0.1:17891"}), encoding="utf-8")
             build.configure_proxy()
             for key in ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"]:
                 self.assertEqual(os.environ[key], "http://127.0.0.1:17891")
             build.configure_proxy("127.0.0.1:18000")
             self.assertEqual(os.environ["https_proxy"], "http://127.0.0.1:18000")
-            self.assertEqual(json.loads(path.read_text())["proxy"], "127.0.0.1:17891")
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["proxy"], "127.0.0.1:17891")
 
     def test_distinguishes_network_causes(self):
         cases = [(socket.gaierror(-2, "name not known"), "DNS"),

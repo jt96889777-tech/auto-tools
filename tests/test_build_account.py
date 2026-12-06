@@ -29,7 +29,7 @@ class AccountSwitchTests(unittest.TestCase):
             real_execute(["git", "remote", "add", "origin", "https://github.com/Hjuntian/auto-tools.git"])
             build.atomic_json(root / ".vscode/windows-build.json", OLD)
             build.atomic_json(root / ".local-data/windows-build.json", {"repository": OLD["repository"], "status": "blocked_billing"})
-            (root / "source.txt").write_text("preserve my work")
+            (root / "source.txt").write_text("preserve my work", encoding="utf-8")
             commands = []
             def command(args, **kwargs):
                 commands.append(args)
@@ -42,8 +42,8 @@ class AccountSwitchTests(unittest.TestCase):
             self.assertEqual(cfg["account"], NEW["login"])
             self.assertEqual(real_execute(["git", "remote", "get-url", "origin"]).stdout.strip(), "https://github.com/Hjuntian/auto-tools.git")
             self.assertEqual(real_execute(["git", "remote", "get-url", cfg["remote"]]).stdout.strip(), "https://github.com/jt96889777-tech/auto-tools.git")
-            self.assertEqual(json.loads((root / ".local-data/windows-build.json").read_text())["status"], "blocked_billing")
-            self.assertEqual((root / "source.txt").read_text(), "preserve my work")
+            self.assertEqual(json.loads((root / ".local-data/windows-build.json").read_text(encoding="utf-8"))["status"], "blocked_billing")
+            self.assertEqual((root / "source.txt").read_text(encoding="utf-8"), "preserve my work")
             self.assertEqual(len(list((root / ".local-data/account-switches").glob("*/previous-build.json"))), 1)
             self.assertTrue(any(command[:3] == ["gh", "repo", "create"] for command in commands))
             self.assertFalse(any("push" in command for command in commands))

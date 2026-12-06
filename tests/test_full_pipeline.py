@@ -73,7 +73,7 @@ class PipelineTests(unittest.TestCase):
             result = Pipeline(profile(), root, {"llm_api_key": "top-secret"}, demo=True, llm=BrokenLLM()).run(source, root / "out")
             self.assertEqual(result[0].status, "error")
             self.assertEqual(len(result), 3)
-            self.assertNotIn("top-secret", (root / "out/run_report.json").read_text())
+            self.assertNotIn("top-secret", (root / "out/run_report.json").read_text(encoding="utf-8"))
 
     def test_simulated_cloud_chain_exports_only_ready_with_public_urls(self):
         from app.core.models import VisionResult

@@ -44,7 +44,9 @@ PySide6 窗口实际运行及交互、3–5 个真实商品的云端完整链路
 
 用户已成功触发提交 `d34b6be9ef4b72f97678d13ef8f3b9287fb9fbe5` 的真实任务，运行 ID `47633247967`，但 4 秒后失败，job 没有任何步骤或可下载日志。运行摘要 Annotations 明确提示：`The job was not started because your account is locked due to a billing issue.`，用户亦确认相同提示。因此 Windows runner 未启动，代码测试、打包和安装包验收均未进行。新增无日志时读取 check-run 注释的诊断、计费锁定状态及重复构建拦截；解除账户问题后需 `build --fresh` 重新验证。
 
-用户选择改用账号 `jt96889777-tech`。已提供 `switch-account --account jt96889777-tech --build`：通过浏览器授权核对账号，在新账号下创建空的公开 `auto-tools` 仓库，新增独立构建远程，保留旧 origin 与代码历史，备份原配置/构建记录；后续构建和下载改用新账号/仓库。已有非空目标仓库不覆盖。五项新增回归测试包含真实本地 Git 迁移检查；本次没有执行新账号登录、远程仓库创建或 Windows 构建，仍需用户完成浏览器授权。该流程使用现有 Google 登录等浏览器方式，无需在终端提供 GitHub 密码。
+用户选择改用账号 `jt96889777-tech`，随后已在 VS Code 终端完成浏览器授权、创建公开仓库 `jt96889777-tech/auto-tools` 并上传源码。新增独立构建远程，保留旧 origin 与代码历史，原配置/构建记录已备份；后续构建和下载改用新账号/仓库。已有非空目标仓库不覆盖。五项新增回归测试包含真实本地 Git 迁移检查。该流程使用现有 Google 登录等浏览器方式，无需在终端提供 GitHub 密码。
+
+新账号的真实 Windows 任务 `47634889660`（提交 `ba336cf64bdbe1696291a4f4c2a809dda8d37ee1`）已启动 runner，依赖安装成功，pytest 为 89 项通过、6 项失败。六项失败均为测试文件读写未指定编码，在 Windows 默认 cp1252 下读取 UTF-8 中文或写入中文失败；三项 GUI 冒烟测试在该次 Windows 运行中通过。已为测试的文本文件读写显式指定 UTF-8，并在构建 job 设置 `PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8`。本地将 `Path.open` 未指定编码时模拟为 cp1252，完整执行 95 项测试：92 项通过、3 项 GUI 测试因本机缺少 PySide6 跳过。修复后的 Windows 重跑、PyInstaller 和安装器生成仍待验证。
 
 用户后续提供本地代理 `127.0.0.1:17891`。已写入仅项目使用、Git 忽略的 `.local-data/build-network.json`，并提供 `network` 诊断与 `--proxy` 临时覆盖；仅传递给打包进程及其子进程，不修改系统配置。已验证代理地址解析、环境继承和 DNS/连接拒绝/超时/证书/HTTP 限流诊断。代理的真实可达性尚未确认，需以用户 VS Code 终端诊断结果为准。
 

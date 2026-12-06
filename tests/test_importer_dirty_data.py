@@ -55,7 +55,7 @@ class ImporterTests(unittest.TestCase):
 
     def test_mapping_required_and_override(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "source.csv"; path.write_text("神秘名称,金额\n收纳盒,39\n")
+            path = Path(tmp) / "source.csv"; path.write_text("神秘名称,金额\n收纳盒,39\n", encoding="utf-8")
             with self.assertRaises(MappingRequired): import_products(path)
             config = profile().importer
             config.column_mapping = {"title": "神秘名称", "cost_cny": "金额"}
@@ -63,7 +63,7 @@ class ImporterTests(unittest.TestCase):
 
     def test_duplicate_sku_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "source.csv"; path.write_text("货号,商品标题,采购价\n1,收纳盒,39\n1,挂钩,28\n")
+            path = Path(tmp) / "source.csv"; path.write_text("货号,商品标题,采购价\n1,收纳盒,39\n1,挂钩,28\n", encoding="utf-8")
             items = import_products(path)
             self.assertEqual(len(items), 2)
             self.assertEqual(items[1].status, "error")
@@ -71,8 +71,8 @@ class ImporterTests(unittest.TestCase):
     def test_remembers_multiple_unknown_formats(self):
         with tempfile.TemporaryDirectory() as tmp:
             a, b = Path(tmp) / "a.csv", Path(tmp) / "b.csv"
-            a.write_text("物品,批量金额\n收纳盒,39\n")
-            b.write_text("货品,原始金额\n挂钩,29\n")
+            a.write_text("物品,批量金额\n收纳盒,39\n", encoding="utf-8")
+            b.write_text("货品,原始金额\n挂钩,29\n", encoding="utf-8")
             config = profile().importer
             config.mapping_presets = {header_fingerprint(["物品", "批量金额"]): {"title": "物品", "cost_cny": "批量金额"},
                                       header_fingerprint(["货品", "原始金额"]): {"title": "货品", "cost_cny": "原始金额"}}
