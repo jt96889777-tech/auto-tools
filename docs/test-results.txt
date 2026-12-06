@@ -1,9 +1,17 @@
+test_cannot_select_repo_owned_by_old_or_unrelated_account (test_build_account.AccountSwitchTests.test_cannot_select_repo_owned_by_old_or_unrelated_account) ... ok
+test_existing_nonempty_new_repo_is_not_overwritten (test_build_account.AccountSwitchTests.test_existing_nonempty_new_repo_is_not_overwritten) ... ok
+test_publish_targets_selected_remote (test_build_account.AccountSwitchTests.test_publish_targets_selected_remote) ... ok
+test_switch_creates_new_repo_preserving_origin_and_billing_record (test_build_account.AccountSwitchTests.test_switch_creates_new_repo_preserving_origin_and_billing_record) ... ok
+test_wrong_browser_account_is_rejected_before_repository_changes (test_build_account.AccountSwitchTests.test_wrong_browser_account_is_rejected_before_repository_changes) ... ok
 test_dispatch_404_retries_and_persists_success (test_build_dispatch.DispatchTests.test_dispatch_404_retries_and_persists_success) ... ok
 test_network_uncertainty_never_blindly_redispatches (test_build_dispatch.DispatchTests.test_network_uncertainty_never_blindly_redispatches) ... ok
 test_permission_failure_is_not_retried_as_registration_delay (test_build_dispatch.DispatchTests.test_permission_failure_is_not_retried_as_registration_delay) ... ok
 test_retry_after_404_dispatches_instead_of_only_waiting_for_artifact (test_build_dispatch.DispatchTests.test_retry_after_404_dispatches_instead_of_only_waiting_for_artifact) ... ok
 test_unregistered_workflow_keeps_resumable_state (test_build_dispatch.DispatchTests.test_unregistered_workflow_keeps_resumable_state) ... ok
 test_waits_for_first_registration_then_continues (test_build_dispatch.DispatchTests.test_waits_for_first_registration_then_continues) ... ok
+test_annotations_cannot_redirect_authenticated_requests_to_other_repo (test_build_failure.FailureDiagnosticTests.test_annotations_cannot_redirect_authenticated_requests_to_other_repo) ... ok
+test_billing_annotation_is_shown_without_fetching_missing_logs (test_build_failure.FailureDiagnosticTests.test_billing_annotation_is_shown_without_fetching_missing_logs) ... ok
+test_billing_block_prevents_repeated_upload_before_account_recovery (test_build_failure.FailureDiagnosticTests.test_billing_block_prevents_repeated_upload_before_account_recovery) ... ok
 test_accepts_user_port_without_assuming_other_ports (test_build_network.BuildNetworkTests.test_accepts_user_port_without_assuming_other_ports) ... ok
 test_distinguishes_network_causes (test_build_network.BuildNetworkTests.test_distinguishes_network_causes) ... ok
 test_fetch_preserves_specific_error (test_build_network.BuildNetworkTests.test_fetch_preserves_specific_error) ... ok
@@ -87,6 +95,6 @@ test_successful_download_validates_pe_and_writes_commit_receipt (test_vscode_bui
 test_vscode_tasks_use_process_arguments_and_current_workspace (test_vscode_build.VSCodeBuildTests.test_vscode_tasks_use_process_arguments_and_current_workspace) ... ok
 
 ----------------------------------------------------------------------
-Ran 87 tests in 1.244s
+Ran 95 tests in 1.394s
 
 OK (skipped=3)

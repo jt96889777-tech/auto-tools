@@ -96,6 +96,8 @@ def config():
     value = json.loads((ROOT / ".vscode/windows-build.json").read_text(encoding="utf-8"))
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", value["repository"]):
         raise BuildError("仓库地址格式应为 owner/repository")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", value.get("remote", "origin")):
+        raise BuildError("Git 远程名称无效")
     return value
 
 
@@ -217,7 +219,7 @@ def install_gh():
 
 def auth_gh():
     gh = install_gh()
-    status = execute([gh, "auth", "status", "--hostname", "github.com"], check=False)
+    status = execute([gh, "auth", "status", "--hostname", "github.com", "--active"], check=False)
     if status.returncode:
         say("请根据终端提示完成 GitHub 首次登录。登录凭据由 GitHub CLI 管理。")
         execute([gh, "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web", "--scopes", "workflow"], capture=False)
@@ -225,6 +227,71 @@ def auth_gh():
         say("需要 workflow 权限来上传项目的 Windows 构建配置，请按终端提示补充授权。")
         execute([gh, "auth", "refresh", "--hostname", "github.com", "--scopes", "workflow"], capture=False)
     return gh
+
+
+def activate_account(gh, expected):
+    if not expected or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", expected):
+        raise BuildError("请提供新 GitHub 用户名，例如 --account jt96889777-tech")
+    if os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN"):
+        raise BuildError("当前终端设置了固定 GitHub Token，会覆盖账户切换。请在此终端取消该变量后再切换，不要把 Token 发给别人。")
+    command = [gh, "auth", "switch", "--hostname", "github.com", "--user", expected]
+    if execute(command, check=False).returncode:
+        say(f"请在浏览器中登录 {expected}，再完成 GitHub CLI 授权；不要再次授权到旧账号。")
+        execute([gh, "auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web", "--scopes", "workflow"], capture=False)
+        if execute(command, check=False).returncode:
+            raise BuildError(f"尚未找到 {expected} 的登录授权，请在浏览器切换到该账号后重试。")
+    profile = json.loads(execute([gh, "api", "user"]).stdout)
+    if profile.get("login", "").casefold() != expected.casefold():
+        raise BuildError("实际登录账号与指定的新账号不一致，未修改仓库配置。")
+    return profile
+
+
+def switch_build_repository(gh, profile, repository=None):
+    previous = config()
+    owner = profile["login"]
+    target = repository or owner + "/auto-tools"
+    if target.startswith("https://github.com/"):
+        parsed = urllib.parse.urlsplit(target)
+        if parsed.query or parsed.fragment: raise BuildError("请填写仓库主页地址")
+        target = parsed.path.strip("/").removesuffix(".git")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", target) or target.split("/")[0].casefold() != owner.casefold():
+        raise BuildError("新打包仓库必须属于已登录的新账号，格式为 新账号/仓库名。")
+    if target.casefold() == previous["repository"].casefold() and not previous.get("account"):
+        raise BuildError("这仍是旧仓库，请选择新账号名下的仓库。")
+    # 先核对本地 Git 状态，保持 origin 和现有分支历史。
+    root = Path(execute(["git", "rev-parse", "--show-toplevel"]).stdout.strip()).resolve()
+    if root != ROOT.resolve(): raise BuildError("请在当前项目根目录执行切换")
+    branch = execute(["git", "branch", "--show-current"]).stdout.strip()
+    if not branch: raise BuildError("当前处于游离 HEAD，请先切换到正常分支")
+    endpoint = "repos/" + target
+    response = execute([gh, "api", endpoint], check=False)
+    if response.returncode:
+        message = (response.stderr or "") + (response.stdout or "")
+        if not re.search(r"\b404\b", message): raise BuildError("无法核对新仓库：" + message[:400])
+        say("正在新账号下创建公开打包仓库：" + target)
+        execute([gh, "repo", "create", target, "--public"], capture=False)
+    else:
+        branches = json.loads(execute([gh, "api", endpoint + "/branches?per_page=1"]).stdout)
+        if branches and target.casefold() != previous["repository"].casefold():
+            raise BuildError("目标仓库已有提交。请指定一个空仓库，避免覆盖现有内容；例如 --repository 新账号/ozon-helper-build")
+    remote = "ozon-build-" + owner.lower()
+    expected = "https://github.com/" + target + ".git"
+    existing = execute(["git", "remote", "get-url", remote], check=False)
+    if existing.returncode:
+        execute(["git", "remote", "add", remote, expected])
+    elif existing.stdout.strip().casefold() != expected.casefold():
+        raise BuildError("此新账号的打包远程名称已有不同地址，已保留原值；请先核实 Git 远程配置。")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+    backup = ROOT / ".local-data/account-switches" / stamp
+    atomic_json(backup / "previous-config.json", previous)
+    old_state = ROOT / ".local-data/windows-build.json"
+    if old_state.exists(): atomic_json(backup / "previous-build.json", json.loads(old_state.read_text(encoding="utf-8")))
+    updated = dict(previous, repository=target, account=owner, remote=remote, branch=branch)
+    atomic_json(ROOT / ".vscode/windows-build.json", updated)
+    execute(["git", "config", "--local", "user.name", owner])
+    execute(["git", "config", "--local", "user.email", f"{profile['id']}+{owner}@users.noreply.github.com"])
+    say(f"已切换打包仓库：{target}；旧 origin、代码历史和原构建记录均已保留。")
+    return updated
 
 
 def git_args(gh):
@@ -235,6 +302,7 @@ def git_args(gh):
 def connect_repo(gh, cfg):
     if not shutil.which("git"): raise BuildError("缺少 Git，请先安装 Git，再重新运行此任务。")
     expected = "https://github.com/" + cfg["repository"] + ".git"
+    remote_name = cfg.get("remote", "origin")
     metadata = json.loads(execute([gh, "repo", "view", cfg["repository"], "--json", "nameWithOwner,defaultBranchRef,visibility"]).stdout)
     say(f"目标仓库：{metadata['nameWithOwner']} · {metadata['visibility']}")
     if not (ROOT / ".git").exists():
@@ -242,14 +310,18 @@ def connect_repo(gh, cfg):
         state_dir = ROOT / ".local-data"; state_dir.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=state_dir) as tmp:
             cloned = Path(tmp) / "repository"
-            execute(git_args(gh) + ["clone", "--no-checkout", "--branch", cfg["branch"], expected, cloned])
+            execute(git_args(gh) + ["clone", "--no-checkout", "--origin", remote_name, "--branch", cfg["branch"], expected, cloned])
             shutil.move(str(cloned / ".git"), str(ROOT / ".git"))
         execute(["git", "reset", "--mixed", "HEAD"])
     top = Path(execute(["git", "rev-parse", "--show-toplevel"]).stdout.strip()).resolve()
     if top != ROOT.resolve(): raise BuildError("当前目录不是此 Git 仓库的根目录，已停止以避免误操作其他项目。")
-    remote = execute(["git", "remote", "get-url", "origin"]).stdout.strip()
+    remote_result = execute(["git", "remote", "get-url", remote_name], check=False)
+    if remote_result.returncode:
+        execute(["git", "remote", "add", remote_name, expected])
+        remote = expected
+    else: remote = remote_result.stdout.strip()
     aliases = {expected.lower(), expected.removesuffix(".git").lower(), ("git@github.com:" + cfg["repository"] + ".git").lower()}
-    if remote.lower() not in aliases: raise BuildError("origin 与打包配置不一致，请先在源代码管理中核实远程仓库。")
+    if remote.lower() not in aliases: raise BuildError(f"远程 {remote_name} 与打包配置不一致，请先在源代码管理中核实远程仓库。")
     branch = execute(["git", "branch", "--show-current"]).stdout.strip()
     if branch != cfg["branch"]: raise BuildError(f"请先在 VS Code 左下角切换到 {cfg['branch']} 分支。")
     return metadata
@@ -291,7 +363,7 @@ def publish(gh, cfg):
         execute(["git", "commit", "-m", "Build OzonHelper Windows installer from VS Code"], capture=False)
     commit = execute(["git", "rev-parse", "HEAD"]).stdout.strip()
     say("正在上传源码提交 " + commit[:12] + " …")
-    try: execute(git_args(gh) + ["push", "--set-upstream", "origin", cfg["branch"]], capture=False)
+    try: execute(git_args(gh) + ["push", "--set-upstream", cfg.get("remote", "origin"), cfg["branch"]], capture=False)
     except BuildError:
         raise BuildError("上传失败。请检查网络、仓库权限；如远端有新提交，请在源代码管理中拉取并解决冲突。未执行强制推送。") from None
     return commit
@@ -386,6 +458,53 @@ def validate_exe(path):
         if stream.read(4) != b"PE\0\0": raise BuildError("安装包格式校验失败")
 
 
+def failure_annotations(gh, cfg, run_id):
+    """Runner 启动前失败时没有日志，从 check-run 注释读取实际阻塞原因。"""
+    prefix = "repos/" + cfg["repository"]
+    response = execute([gh, "api", prefix + f"/actions/runs/{run_id}/jobs?per_page=100"], check=False)
+    if response.returncode: return []
+    try: jobs = json.loads(response.stdout).get("jobs", [])
+    except (ValueError, AttributeError): return []
+    messages = []
+    for job in jobs:
+        if job.get("conclusion") not in ("failure", "cancelled", "timed_out", "action_required"): continue
+        url = job.get("check_run_url", "")
+        expected = "https://api.github.com/" + prefix + "/check-runs/"
+        if not url.startswith(expected): continue
+        check_id = url[len(expected):]
+        if not check_id.isdecimal(): continue
+        result = execute([gh, "api", prefix + f"/check-runs/{check_id}/annotations?per_page=100"], check=False)
+        if result.returncode: continue
+        try: annotations = json.loads(result.stdout)
+        except ValueError: continue
+        if not isinstance(annotations, list): continue
+        for annotation in annotations:
+            message = annotation.get("message", "") if isinstance(annotation, dict) else ""
+            if message and message not in messages: messages.append(message[:2000])
+    return messages
+
+
+def report_build_failure(gh, cfg, state):
+    state_path = ROOT / ".local-data/windows-build.json"
+    state["status"] = "failed"
+    messages = failure_annotations(gh, cfg, state["run_id"])
+    if messages:
+        state["failure_annotations"] = messages
+        for message in messages: say("GitHub 错误提示：" + message)
+    billing_lock = any(re.search(r"account.*locked.*billing|billing.*(?:locked|payment.*failed)", message, re.I | re.S) for message in messages)
+    if billing_lock:
+        state["status"] = "blocked_billing"
+        atomic_json(state_path, state)
+        raise BuildError("GitHub 账号因计费问题被锁定，构建机器没有启动，因此没有编译日志。请先在 https://github.com/settings/billing 处理账户提示；恢复后运行 build --fresh。")
+    atomic_json(state_path, state)
+    logs = execute([gh, "run", "view", str(state["run_id"]), "--repo", cfg["repository"], "--log-failed"], check=False)
+    if logs.returncode == 0 and logs.stdout:
+        say(logs.stdout)
+    elif not messages:
+        say("该任务暂时没有可读取的日志或注释，请查看运行摘要中的 Annotations：" + state.get("url", ""))
+    raise BuildError("本次 Windows 构建未成功。项目目录如有旧安装包，不代表本次成功。请查看上方错误提示或失败日志。")
+
+
 def download(gh, cfg, state):
     if state.get("repository") != cfg["repository"]: raise BuildError("构建记录与目标仓库不一致")
     if state.get("status") in ("waiting_workflow", "workflow_not_ready", "dispatch_failed") and not state.get("run_id"):
@@ -402,10 +521,7 @@ def download(gh, cfg, state):
     if run["headSha"] != state["commit"] or run["displayTitle"] != "Windows installer · " + state["request_id"]:
         raise BuildError("构建对应源码不符，已阻止下载")
     if watch.returncode or run["status"] != "completed" or run["conclusion"] != "success":
-        state["status"] = "failed"
-        atomic_json(state_path, state)
-        execute([gh, "run", "view", run_id, "--repo", cfg["repository"], "--log-failed"], capture=False, check=False)
-        raise BuildError("本次 Windows 构建未成功。项目目录如有旧安装包，不代表本次成功。请查看上方失败日志。")
+        report_build_failure(gh, cfg, state)
     state_dir = ROOT / ".local-data"; state_dir.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=state_dir) as tmp:
         execute([gh, "run", "download", run_id, "--repo", cfg["repository"], "--name", cfg["artifact"], "--dir", tmp], capture=False)
@@ -426,8 +542,12 @@ def download(gh, cfg, state):
 
 
 def build(gh, cfg, fresh=False):
-    commit = publish(gh, cfg)
     state_path = ROOT / ".local-data/windows-build.json"
+    if state_path.exists() and not fresh:
+        previous = json.loads(state_path.read_text(encoding="utf-8"))
+        if previous.get("repository") == cfg["repository"] and previous.get("status") == "blocked_billing":
+            raise BuildError("上次构建被 GitHub 账号计费锁定阻止，尚未重新上传或启动任务。处理 https://github.com/settings/billing 的账户提示后，请运行 build --fresh。")
+    commit = publish(gh, cfg)
     if state_path.exists() and not fresh:
         old = json.loads(state_path.read_text(encoding="utf-8"))
         if old.get("commit") == commit and old.get("repository") == cfg["repository"] and old.get("status") != "failed":
@@ -456,19 +576,32 @@ def doctor():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["doctor", "network", "login", "build", "download", "test", "demo", "run"])
+    parser.add_argument("action", choices=["doctor", "network", "login", "switch-account", "build", "download", "test", "demo", "run"])
     parser.add_argument("--fresh", action="store_true", help="为相同源码重新发起构建")
     parser.add_argument("--proxy", help="本次打包使用的 HTTP/混合代理，如 127.0.0.1:17891")
+    parser.add_argument("--account", help="切换时的新 GitHub 用户名")
+    parser.add_argument("--repository", help="新账号下的空仓库，默认 新账号/auto-tools")
+    parser.add_argument("--build", dest="continue_build", action="store_true", help="切换账号后继续生成安装包")
     args = parser.parse_args(argv)
     try:
-        if args.action in ("doctor", "network", "login", "build", "download"):
+        if args.action in ("doctor", "network", "login", "switch-account", "build", "download"):
             active_proxy = configure_proxy(args.proxy)
             if active_proxy: say("本次打包代理：" + active_proxy)
         if args.action == "doctor": doctor()
         elif args.action == "network": network_probe()
+        elif args.action == "switch-account":
+            with build_lock():
+                gh = install_gh()
+                profile = activate_account(gh, args.account)
+                gh = auth_gh()
+                cfg = switch_build_repository(gh, profile, args.repository)
+                if args.continue_build: build(gh, cfg, args.fresh)
+                else: say("下一步运行 python3 scripts/vscode_build.py build。")
         elif args.action in ("login", "build", "download"):
             with build_lock():
-                gh, cfg = auth_gh(), config()
+                cfg = config()
+                if cfg.get("account"): activate_account(install_gh(), cfg["account"])
+                gh = auth_gh()
                 if args.action == "login": say("GitHub 登录已就绪。返回“运行任务…”选择生成 Windows 安装包。")
                 elif args.action == "build": build(gh, cfg, args.fresh)
                 else:

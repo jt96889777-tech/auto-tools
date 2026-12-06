@@ -2,6 +2,14 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Ozon：切换新账号并生成安装包",
+      "type": "process", "command": "python3",
+      "args": ["${workspaceFolder}/scripts/vscode_build.py", "switch-account", "--account", "jt96889777-tech", "--build"],
+      "windows": {"command": "py", "args": ["-3", "${workspaceFolder}/scripts/vscode_build.py", "switch-account", "--account", "jt96889777-tech", "--build"]},
+      "options": {"cwd": "${workspaceFolder}"},
+      "runOptions": {"instanceLimit": 1}, "presentation": {"reveal": "always", "panel": "dedicated"}, "problemMatcher": []
+    },
+    {
       "label": "Ozon：生成 Windows 安装包（上传代码）",
       "type": "process",
       "command": "python3",

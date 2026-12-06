@@ -1,6 +1,8 @@
 {
-  "repository": "Hjuntian/auto-tools",
+  "repository": "jt96889777-tech/auto-tools",
   "branch": "main",
   "workflow": "build-windows.yml",
-  "artifact": "OzonHelper-Windows"
+  "artifact": "OzonHelper-Windows",
+  "account": "jt96889777-tech",
+  "remote": "ozon-build-jt96889777-tech"
 }

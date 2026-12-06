@@ -20,6 +20,18 @@ python3 scripts/vscode_build.py build
 
 首次上传后，GitHub 可能尚未登记工作流。脚本会先检查工作流是否就绪，对注册期间的 HTTP 404 等待重试；明确未触发成功的请求，下次运行 `build` 会继续触发。若是请求超时而结果不确定，则先查找原请求，不盲目重发。尚未触发时不会直接进入下载等待。
 
+构建失败时，脚本会读取 GitHub 的错误注释；runner 未启动也能显示账户锁定等原因。如果提示账号因计费问题被锁定，先在 [GitHub 计费设置](https://github.com/settings/billing) 查看提示，并参考[官方解锁说明](https://docs.github.com/en/billing/how-tos/troubleshooting/locked-account)。脚本会保留锁定状态，避免重复上传或发起无效构建；账户恢复后执行 `python3 scripts/vscode_build.py build --fresh`。脚本不会更改账单、付款方式或订阅。
+
+切换为新账号 `jt96889777-tech` 并继续构建：
+
+```bash
+python3 scripts/vscode_build.py switch-account --account jt96889777-tech --build
+```
+
+首次在浏览器中用平时的 Google 登录等方式进入新 GitHub 账号，再填写终端生成的设备码并授权。无需在终端提供 GitHub 密码。脚本核对实际账号后，在其名下创建公开的 `auto-tools` 打包仓库，绑定独立的 Git 远程，保留旧 `origin`、代码历史和构建记录，然后继续构建。新仓库保持与原项目相同的公开可见性，标准公共仓库 runner 的使用规则见 [GitHub Actions 计费说明](https://docs.github.com/en/billing/concepts/product-billing/github-actions)。如果同名仓库已存在且非空，脚本停止并提示用 `--repository 新账号/其他空仓库`，不覆盖已有内容。
+
+以后普通 `build` 会自动选回此项目配置的新账号，构建和下载均使用新仓库。VS Code 也提供“切换新账号并生成安装包”任务。账户切换在用户终端执行；本地模拟测试不代表新账号实际授权或 Windows 构建已经完成。
+
 源码上传排除本地环境、凭据文件、运行数据、缓存和已有构建产物。GitHub CLI 使用自身的登录凭据管理，不把登录 Token 写进任务文件。更换仓库时编辑 `.vscode/windows-build.json`，并核实已有 `origin`；程序不会悄悄覆盖不同的远程地址。
 
 代理只作用于本项目打包进程及其 GitHub CLI / Git 子进程，不修改系统设置。可在不上传 Git 的 `.local-data/build-network.json` 中设置 `{"proxy":"http://127.0.0.1:17891"}`，或用 `--proxy` 临时覆盖。诊断与打包命令：

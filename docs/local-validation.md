@@ -25,7 +25,7 @@
 
 ## 验证证据
 
-- `python -m unittest discover -s tests -v`：87 项测试，84 项通过，3 项 GUI 冒烟测试因缺少 PySide6 明确跳过，不计为已通过；完整结果见同目录 `test-results.txt`。本机未执行 pytest 命令。首次连接用真实本地 Git 仓库验证元数据移入后源码和 README 不被覆盖；自动化 GitHub 服务测试仍为模拟。
+- `python -m unittest discover -s tests -v`：95 项测试，92 项通过，3 项 GUI 冒烟测试因缺少 PySide6 明确跳过，不计为已通过；完整结果见同目录 `test-results.txt`。本机未执行 pytest 命令。首次连接和账号迁移用真实本地 Git 仓库验证远程与源码被保留；自动化 GitHub 服务测试仍为模拟。
 - `python -m compileall -q app scripts tests`：源码编译检查。
 - `zsh -n setup.command start.command demo.command`：Mac 启动脚本语法检查。
 - 无网络、无依赖安装模式的 editable 安装与 wheel 构建通过；检查 wheel 包含默认策略、西里尔字体与许可。不代表依赖齐全或 Windows 桌面包已构建。
@@ -41,6 +41,10 @@ PySide6 窗口实际运行及交互、3–5 个真实商品的云端完整链路
 此前 GitHub 集成能读取仓库，但写入 Git Blob API 返回 `403 Resource not accessible by integration`。用户随后已通过 VS Code 终端完成 GitHub CLI 登录，并成功上传 main 提交 `1e9f3ad92a1fefccf00fa8602dd28708f43a9b53`。首次触发构建返回工作流 HTTP 404；远端内容核对确认文件存在，随后工作流读取返回 `active`，ID 为 `442839744`。证据符合首次上传后的注册延迟。
 
 已修复工作流就绪检查、404 等待重试和失败后恢复：明确未接受的触发会继续触发，不会只等待不存在的产物；网络超时结果不确定时先按原提交和 request_id 查找，避免重复触发。新增六项回归测试。真实 Windows 构建和安装包下载仍待完成，不能把源码上传成功当作构建成功。
+
+用户已成功触发提交 `d34b6be9ef4b72f97678d13ef8f3b9287fb9fbe5` 的真实任务，运行 ID `47633247967`，但 4 秒后失败，job 没有任何步骤或可下载日志。运行摘要 Annotations 明确提示：`The job was not started because your account is locked due to a billing issue.`，用户亦确认相同提示。因此 Windows runner 未启动，代码测试、打包和安装包验收均未进行。新增无日志时读取 check-run 注释的诊断、计费锁定状态及重复构建拦截；解除账户问题后需 `build --fresh` 重新验证。
+
+用户选择改用账号 `jt96889777-tech`。已提供 `switch-account --account jt96889777-tech --build`：通过浏览器授权核对账号，在新账号下创建空的公开 `auto-tools` 仓库，新增独立构建远程，保留旧 origin 与代码历史，备份原配置/构建记录；后续构建和下载改用新账号/仓库。已有非空目标仓库不覆盖。五项新增回归测试包含真实本地 Git 迁移检查；本次没有执行新账号登录、远程仓库创建或 Windows 构建，仍需用户完成浏览器授权。该流程使用现有 Google 登录等浏览器方式，无需在终端提供 GitHub 密码。
 
 用户后续提供本地代理 `127.0.0.1:17891`。已写入仅项目使用、Git 忽略的 `.local-data/build-network.json`，并提供 `network` 诊断与 `--proxy` 临时覆盖；仅传递给打包进程及其子进程，不修改系统配置。已验证代理地址解析、环境继承和 DNS/连接拒绝/超时/证书/HTTP 限流诊断。代理的真实可达性尚未确认，需以用户 VS Code 终端诊断结果为准。
 
